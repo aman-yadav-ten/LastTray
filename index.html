@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LastTray • Closing counter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ec;color:#192e27;font:15px Arial,sans-serif}main,header{max-width:1170px;margin:auto;padding:0 24px}header,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:78px;border-bottom:1px solid #d7dcd0}strong{font-size:25px;letter-spacing:-1px}strong i{background:#ffb448;padding:4px 9px;border-radius:12px;margin-right:8px}button,input,textarea{font:inherit;color:inherit;border-radius:9px;border:1px solid #d4dbd0;background:white;padding:10px}button{cursor:pointer;font-weight:bold;font-size:14px}button:hover{border-color:#168257;background:#e2f4dc;color:#154733}small,label,footer{color:#51675d;font-size:13px;line-height:1.55}h1{font: bold 42px Georgia;letter-spacing:-1.4px;margin:24px 0 5px}p{line-height:1.5;margin:6px 0 17px}section{display:grid;grid-template-columns:1.17fr 1fr;gap:20px;margin:22px 0}article,aside{border:1px solid #dce0d4;background:#fffef9;border-radius:20px;padding:23px}h2{font-size:20px;margin:0 0 15px}input{width:100%;margin-top:4px;font-size:16px}label{display:block;flex:1}hr{border:0;border-top:1px solid #e1e4da;margin:20px 0}.order{display:grid;grid-template-columns:1.6fr .82fr .9fr 1.35fr auto;align-items:center;gap:6px;margin:7px 0}.order input{padding:9px 6px;margin:0}.order button{padding:8px;color:#a54421}.dark{background:#113d31;color:white;padding:23px;border-radius:16px}.dark small{color:#d1e8db}.money{font: bold 54px Georgia;color:#ffcc6c;margin:6px 0}.bar{height:9px;background:#43685c;border-radius:6px;overflow:hidden;margin:7px 0 12px}.bar div{height:100%;background:#ffba50}.bar:last-child div{background:#b7cfc4}.tag{font:bold 11px Arial;letter-spacing:1.4px;text-transform:uppercase;color:#20674c}.line{padding:11px 0;border-bottom:1px solid #e2e5dd;font-size:14px}.ok{color:#137049}.muted{color:#825237}.actions{justify-content:flex-start;flex-wrap:wrap;margin-top:16px}.primary{background:#146348;color:white;border:none;padding:12px 16px}textarea{width:100%;min-height:125px;margin:12px 0;line-height:1.5}footer{padding-bottom:30px}summary{cursor:pointer;margin-top:14px}#error{color:#953821}button:disabled{opacity:.55} @media(max-width:850px){section{grid-template-columns:1fr}main,header{padding:0 10px}article,aside{padding:13px;min-width:0}.order{gap:3px;grid-template-columns:1.2fr .62fr .75fr 1.45fr auto}.order input{font-size:14px;padding:9px 2px;min-width:0}h1{font-size:32px}header small{display:none}.row{gap:6px}button{padding:9px 6px}.order small{font-size:11px}}
+</style>
+<header><strong><i>◒</i>LastTray</strong><small>LOCAL COMMERCE &nbsp; / &nbsp; PICKUP PLANNER</small><div><button id="reset">Load example</button> <button id="clear">Clear</button></div></header>
+<main><h1>What can you sell before closing?</h1><p>Enter today’s surplus and pickup requests. Compare complete orders before promising a pack.</p>
+<section><article><h2>Remaining stock</h2>
+<div class="row"><label>Item<input id="item" maxlength="35"></label><label>Pieces left<input type="number" id="stock" min="1" max="5000"></label><label>Min ₹ / piece<input type="number" id="floor" min="0" max="100000"></label><label>Close by<input type="time" id="end"></label></div>
+<hr><div class="row"><h2>Pickup requests</h2><span class="tag" id="mode"></span></div>
+<div class="order"><small>Name</small><small>Pieces</small><small>Total ₹</small><small>Pickup</small></div><div id="orders"></div>
+<div class="actions"><button id="add">＋ Add request</button><button id="csv">Export CSV</button></div>
+<details><summary>How does the comparison work?</summary><p>Each row is one complete request, in arrival order. Both plans skip late pickups and offers below your minimum. First come takes each order that fits. Best fit checks combinations for the highest total rupees, then most pieces, keeping earlier solutions on ties. Same-day times only. Remove expired requests before planning.</p></details>
+</article><aside><div id="result" aria-live="polite"></div>
+<div id="share"><div class="actions"><button class="primary" id="msg">Pickup messages</button><button id="lang">हिन्दी</button></div>
+<div id="note" hidden><textarea readonly id="out" aria-label="Pickup messages"></textarea><button id="copy">Copy messages</button> <small>Review before sharing.</small></div></div></aside></section>
+<footer>Saved in this browser only. Use nicknames on shared devices. Clear removes the current list. Figures are potential sales, before costs. No messages or payments are sent.</footer></main>
+<script>
+const $=id=>document.getElementById(id),fields=['item','stock','floor','end'],key='lasttray1'
+const example=['Samosa',12,10,'20:00',[['Ravi',8,96,'19:15'],['Meera',6,84,'19:30'],['Arun',6,78,'19:45'],['Ali',4,64,'20:15'],['Riya',4,32,'19:40']],true]
+let hindi=false,sample=false,plan
+function row(values=['','','','']){
+ const d=document.createElement('div');d.className='order'
+ ;['text','number','number','time'].forEach((type,i)=>{
+ const el=document.createElement('input');el.type=type;el.value=values[i];el.maxLength=28;el.setAttribute('aria-label',['Name','Pieces','Total rupees','Pickup'][i]);d.append(el)})
+ const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','Remove '+values[0]);x.onclick=()=>{d.remove();refresh()};d.append(x);$('orders').append(d)
+}
+function load(data){fields.forEach((f,i)=>$(f).value=data[i]);$('orders').replaceChildren();data[4].forEach(row);sample=data[5];$('note').hidden=true;refresh(false)}
+function optimize(n,min,end,rows){
+ const dp=Array(n+1).fill(null);dp[0]={sum:0,used:0,ids:[]}
+ let first=0,left=n
+ rows.forEach(({q,p,time},i)=>{
+ if(time>end||p<q*min)return
+ if(q<=left){left-=q;first+=p}
+ for(let k=n;k>=q;k--){
+ const a=dp[k-q]
+ if(a&&(!dp[k]||dp[k].sum<a.sum+p))dp[k]={sum:a.sum+p,used:k,ids:[...a.ids,i]}
+ }
+ })
+ return {...dp.reduce((a,v)=>v&&v.sum>=a.sum?v:a),first}
+}
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function refresh(edit=true){
+ if(edit)sample=false
+ const vals=fields.map(f=>$(f).value),raw=[...$('orders').children].map(d=>[...d.querySelectorAll('input')].map(e=>e.value))
+ try{localStorage.setItem(key,JSON.stringify([...vals,raw,sample]))}catch{}
+ $('mode').textContent=sample?'Example data':'Your list'
+ $('add').disabled=raw.length>=60
+ const [item,count,limit,end]=vals,n=+count,min=+limit
+ const rows=raw.map(([name,q,p,time])=>({name:name.trim(),q:+q,p:+p,time}))
+ $('share').hidden=true;$('csv').disabled=true
+ if(!item.trim()||!end||!Number.isInteger(n)||n<1||n>5000||limit===''||!Number.isInteger(min)||min<0||min>100000||rows.some(r=>!r.name||!r.time||![r.p,r.q].every(x=>Number.isInteger(x)&&x>0&&x<=1e8))){
+ $('result').innerHTML='<h2>Complete your list</h2><p>Enter an item, 1–5,000 pieces, a whole-rupee minimum (0–100,000) and closing time. Give each request a name, positive whole pieces, a positive whole-rupee total and pickup time.</p>';return}
+ const {sum,used,ids,first}=optimize(n,min,end,rows)
+ const status=rows.map((r,i)=>ids.includes(i)?'Pack':r.time>end?'After closing':r.p<r.q*min?'Below minimum':r.q>n?'Exceeds stock':'Waitlist')
+ plan=rows.map((r,i)=>[item,r.name,r.q,r.p,r.time,status[i]])
+ $('result').innerHTML=`<div class="dark"><small>BEST FIT &nbsp; / &nbsp; POTENTIAL SALES</small><div class="money">₹${sum}</div><p>${used} of ${n} pieces allocated &nbsp; · &nbsp; ${n-used} left</p>${[['Best fit',sum],['First come',first]].map(([k,v])=>`<div class="row"><small>${k}</small><b>₹${v}</b></div><div class="bar"><div style="width:${sum?v/sum*100:0}%"></div></div>`).join('')}<b>${sum>first?'₹'+(sum-first)+' more with best fit':'Both plans earn the same'}</b></div><div class="actions"><span class="tag">Packing list · ${ids.length} orders</span></div>`+rows.map((r,i)=>`<div class="row line"><span style="overflow-wrap:anywhere"><b>${esc(r.name)}</b> · ${r.q} pcs · ₹${r.p} · ${r.time}</span><b class="${ids.includes(i)?'ok':'muted'}">${status[i]}</b></div>`).join('')
+ $('csv').disabled=!rows.length;$('share').hidden=!ids.length
+ $('out').value=ids.map(i=>{const {name,q,p,time}=rows[i];return hindi?`${name} जी, आपके लिए ${q} ${item} रखे हैं। कुल ₹${p}। कृपया आज ${time} बजे तक दुकान से ले जाएँ। आने की पुष्टि करें।`:`Hi ${name}, we can hold ${q} × ${item} for ₹${p} total. Please confirm pickup at the shop by ${time} today.`}).join('\n\n')
+ $('copy').textContent='Copy messages'
+}
+$('add').onclick=()=>{row();refresh();$('orders').lastChild.firstChild.focus()}
+$('msg').onclick=()=>{$('note').hidden=!$('note').hidden}
+$('lang').onclick=()=>{hindi=!hindi;$('lang').textContent=hindi?'English':'हिन्दी';$('note').hidden=false;refresh(false)}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').value);$('copy').textContent='Copied'}catch{$('out').select();$('copy').textContent='Select & copy'}}
+$('csv').onclick=()=>{const a=document.createElement('a');a.download='LastTray.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF', [['Item','Name','Pieces','INR','Pickup','Decision'],...plan].map(r=>r.map(v=>'"'+String(v).replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('clear').onclick=()=>{if(confirm('Clear this list?'))load(['','','0','20:00',[],false])}
+$('reset').onclick=()=>{if(sample||confirm('Replace this list with the example?'))load(example)}
+document.querySelector('article').oninput=()=>refresh()
+try{load(JSON.parse(localStorage.getItem(key))||example)}catch{load(example)}
+</script></html>
